@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PinReminders — Pin it once. Remember it there.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6C20.954 6 12 14.954 12 26C12 40.5 32 58 32 58C32 58 52 40.5 52 26C52 14.954 43.046 6 32 6Z' fill='%233EBD93'/%3E%3Cpath d='M24 26L29.5 31.5L40.5 20.5' stroke='%23FFFFFF' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --mint: #3EBD93;
+      --teal: #20B2AA;
+      --soft-mint: #A7D7C5;
+      --bg-light: #F4FAF6;
+      --slate: #1E293B;
+      --muted: #64748B;
+      --border: #E2E8F0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scrollbar-color: var(--mint) #F4FAF6; scrollbar-width: thin; }
+
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #F4FAF6; }
+    ::-webkit-scrollbar-thumb { background: var(--mint); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--teal); }
+
+    section {
+      overflow-x: hidden;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--slate);
+      background: #FFFFFF;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, h4, .brand {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    a { text-decoration: none; color: inherit; }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navbar: Compact Floating Glassmorphism Pill */
+    header {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 1000;
+      max-width: 780px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: 20px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 58px;
+      padding: 0 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 900;
+      font-size: 1.25rem;
+      letter-spacing: -0.02em;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 2px solid #1E293B;
+      background: #FFFFFF;
+      color: var(--slate);
+      box-shadow: 3px 3px 0px #1E293B;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .icon-btn:hover {
+      border-color: #1E293B;
+      color: var(--mint);
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0px #1E293B;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--mint);
+      color: #FFFFFF;
+      font-weight: 800;
+      padding: 12px 24px;
+      border-radius: 14px;
+      border: 2px solid #1E293B;
+      box-shadow: 4px 4px 0px #1E293B;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0px #1E293B;
+    }
+
+    /* Hero: Full-Screen Real Interactive Map Background + Text directly over map */
+    .hero {
+      position: relative;
+      background: #E8ECEF;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 0;
+      overflow: hidden;
+    }
+
+    #heroMap {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+    #heroMap .leaflet-tile-pane {
+      filter: grayscale(100%) contrast(1.04) brightness(1.06);
+      opacity: 0.82;
+    }
+
+    #mapBlurOverlay {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      backdrop-filter: blur(3.5px);
+      -webkit-backdrop-filter: blur(3.5px);
+      mask-image: radial-gradient(circle 130px at var(--mx, -300px) var(--my, -300px), transparent 0%, transparent 74%, black 100%);
+      -webkit-mask-image: radial-gradient(circle 130px at var(--mx, -300px) var(--my, -300px), transparent 0%, transparent 74%, black 100%);
+    }
+
+    #mapLens {
+      position: absolute;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(62, 189, 147, 0.8);
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), inset 0 0 28px rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+      z-index: 1;
+      transform: translate(-50%, -50%);
+      left: -300px;
+      top: -300px;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 680px;
+      margin: 0 auto;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .hero-content h1,
+    .hero-content p {
+      text-shadow: 0 2px 18px rgba(255, 255, 255, 0.95);
+    }
+
+    .hero-content p {
+      margin: 16px auto 0;
+      max-width: 480px;
+      text-align: center;
+      color: #0F172A;
+      font-weight: 500;
+    }
+
+    .hero-content .hero-actions {
+      justify-content: center;
+      pointer-events: auto;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      align-items: center;
+      gap: 52px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.6rem, 5.4vw, 4.3rem);
+      font-weight: 900;
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+    }
+
+    .hero h1 span {
+      color: var(--mint);
+      -webkit-text-fill-color: var(--mint);
+    }
+
+    .hero p {
+      margin-top: 20px;
+      font-size: clamp(1.05rem, 1.8vw, 1.25rem);
+      color: var(--muted);
+      max-width: 520px;
+    }
+
+    .hero-actions {
+      margin-top: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .apk-meta {
+      margin-top: 14px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Interactive 3D Phone */
+    .phone-stage {
+      perspective: 1200px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .phone-3d {
+      width: 300px;
+      background: #0F172A;
+      border-radius: 38px;
+      padding: 12px;
+      border: 3px solid #334155;
+      box-shadow: 0 35px 70px rgba(15, 23, 42, 0.25);
+      transform-style: preserve-3d;
+      transition: transform 0.18s ease-out;
+    }
+
+    .phone-screen {
+      background: #F4FAF6;
+      border-radius: 28px;
+      overflow: hidden;
+      min-height: 430px;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+    }
+
+    .phone-notch {
+      width: 72px;
+      height: 7px;
+      background: #CBD5E1;
+      border-radius: 999px;
+      margin: 0 auto 14px;
+    }
+
+    .phone-tabs {
+      display: flex;
+      gap: 6px;
+      background: #E2E8F0;
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+
+    .phone-tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 7px 6px;
+      border-radius: 9px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .phone-tab.active {
+      background: #FFFFFF;
+      color: var(--slate);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .phone-panel {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      gap: 10px;
+      animation: fadeSlide 0.3s ease;
+    }
+
+    .phone-panel.active { display: flex; }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .mini-map {
+      height: 170px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 100%);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mini-map::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.6) 3px, transparent 3px),
+        linear-gradient(to bottom, rgba(255,255,255,0.6) 3px, transparent 3px);
+      background-size: 54px 54px;
+    }
+
+    .check-item {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .check-item:active { transform: scale(0.98); }
+
+    .check-box {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--mint);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+    }
+
+    /* 3D Scroll Reveal Sections */
+    .reveal-3d {
+      opacity: 0;
+      transform: perspective(900px) translateY(48px) rotateX(10deg);
+      transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .reveal-3d.in-view {
+      opacity: 1;
+      transform: perspective(900px) translateY(0) rotateX(0deg);
+    }
+
+    .section { padding: 92px 0; }
+
+    .section-header {
+      text-align: center;
+      max-width: 640px;
+      margin: 0 auto 56px;
+    }
+
+    .section-header h2 {
+      font-size: clamp(1.9rem, 3.6vw, 2.7rem);
+      font-weight: 900;
+      letter-spacing: -0.025em;
+    }
+
+    .section-header p {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 32px 28px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.04);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 22px 44px rgba(62, 189, 147, 0.14);
+    }
+
+    .card-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: #E6F7F1;
+      color: var(--mint);
+      font-weight: 800;
+      margin-bottom: 18px;
+    }
+
+    .card h3 { font-size: 1.25rem; font-weight: 800; margin-bottom: 10px; }
+    .card p { color: var(--muted); font-size: 0.98rem; }
+
+    /* Interactive Zone Simulator */
+    .simulator {
+      background: linear-gradient(135deg, #0F172A 0%, #134E4A 100%);
+      color: #FFFFFF;
+      padding: 92px 0;
+    }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 48px;
+    }
+
+    .sim-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 22px;
+      padding: 28px;
+      backdrop-filter: blur(14px);
+    }
+
+    .sim-slider {
+      width: 100%;
+      margin: 18px 0;
+      accent-color: var(--mint);
+      cursor: pointer;
+    }
+
+    .glass-notif {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(16px);
+      border-radius: 18px;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-18px) scale(0.95);
+    }
+
+    .glass-notif.triggered {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      box-shadow: 0 20px 45px rgba(62, 189, 147, 0.28);
+      border-color: var(--mint);
+    }
+
+    .glass-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--mint);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* 3D Horizontal Cylinder Carousel */
+    .carousel-section {
+      background: linear-gradient(180deg, #FFFFFF 0%, #F4FAF6 100%);
+      padding: 92px 0;
+      overflow: hidden;
+    }
+
+    .cylinder-stage {
+      perspective: 520px;
+      perspective-origin: 50% 50%;
+      height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 24px 0 36px;
+    }
+
+    .cylinder-ring {
+      position: relative;
+      width: 310px;
+      height: 240px;
+      transform-style: preserve-3d;
+      transform: translateZ(340px) rotateY(0deg);
+    }
+
+    .cyl-card {
+      position: absolute;
+      inset: 0;
+      background: #FFFFFF;
+      border: 2px solid #1E293B;
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 6px 6px 0px #1E293B;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      backface-visibility: visible;
+    }
+
+    .cyl-map {
+      height: 92px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 100%);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cyl-map::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.65) 2px, transparent 2px),
+        linear-gradient(to bottom, rgba(255,255,255,0.65) 2px, transparent 2px);
+      background-size: 36px 36px;
+    }
+
+    .cyl-tag {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: var(--mint);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .cyl-card h4 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin: 6px 0;
+    }
+
+    .cyl-card p {
+      font-size: 0.9rem;
+      color: var(--muted);
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .cyl-controls {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    /* FAQ / Details */
+    .faq-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      max-width: 720px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    .faq-item {
+      background: #FFFFFF;
+      border: 2px solid #1E293B;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 6px 6px 0px #1E293B;
+    }
+
+    .faq-item h4 {
+      font-size: 1.08rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .faq-item p {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .cta-banner {
+      background: linear-gradient(135deg, var(--mint), var(--teal));
+      color: #FFFFFF;
+      padding: 72px 24px;
+      text-align: center;
+    }
+
+    .cta-banner h2 {
+      font-size: clamp(2rem, 4vw, 3rem);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+
+    .cta-banner p {
+      margin: 12px auto 28px;
+      max-width: 520px;
+      color: #F4FAF6;
+      font-size: 1.1rem;
+    }
+
+    .btn-white {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: #FFFFFF;
+      color: var(--slate);
+      font-weight: 800;
+      padding: 14px 28px;
+      border-radius: 14px;
+      border: 2px solid #1E293B;
+      box-shadow: 5px 5px 0px #1E293B;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn-white:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0px #1E293B; }
+
+    footer {
+      background: var(--bg-light);
+      padding: 40px 0;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.92rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 860px) {
+      .hero { padding: 48px 0 64px; }
+      .hero-grid, .cards-grid, .sim-grid, .faq-grid {
+        grid-template-columns: 1fr !important;
+        text-align: center;
+      }
+      .hero p { margin-left: auto; margin-right: auto; }
+      .hero-actions { justify-content: center; }
+      .cylinder-stage { transform: scale(0.72); margin: 0; }
+      #simPad { height: 300px !important; }
+      #ctaSection .container { text-align: left !important; }
+      #ctaSection .container > div:last-child { align-items: flex-start !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a href="#" class="brand">
+        <svg width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 6C20.954 6 12 14.954 12 26C12 40.5 32 58 32 58C32 58 52 40.5 52 26C52 14.954 43.046 6 32 6Z" fill="#3EBD93"/>
+          <path d="M24 26L29.5 31.5L40.5 20.5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        PinReminders
+      </a>
+      <div class="nav-right">
+        <a class="icon-btn" href="https://github.com/kiranmayee-abbireddy/PinReminders" target="_blank" rel="noopener" aria-label="GitHub Repository" title="GitHub">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/>
+            <path d="M9 18c-4.51 2-5-2-7-2"/>
+          </svg>
+        </a>
+        <a class="icon-btn" style="background:var(--mint);color:#fff;border-color:var(--mint);" href="https://github.com/kiranmayee-abbireddy/PinReminders/releases/latest/download/app-release.apk" aria-label="Download APK" title="Download APK">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero" id="heroSection">
+    <div id="heroMap"></div>
+    <div id="mapBlurOverlay"></div>
+    <div id="mapLens"></div>
+
+    <div class="container">
+      <div class="hero-content">
+        <h1>Pin it once.<br /><span>Remember it there.</span></h1>
+        <p>
+          Time-based alarms fail. PinReminders nudges you the moment you're nearby.
+        </p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="https://github.com/kiranmayee-abbireddy/PinReminders/releases/latest/download/app-release.apk">
+            Download Android APK
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background:repeating-linear-gradient(-45deg,#F4FAF6 0px,#F4FAF6 24px,#E6F7F1 24px,#E6F7F1 48px);">
+    <div class="container">
+      <div class="reveal-3d" style="max-width:580px;margin:0 0 44px;text-align:left;">
+        <h2 style="font-size:clamp(2rem,4vw,2.9rem);font-weight:900;letter-spacing:-0.03em;line-height:1.1;">Reminders that know<br/><span style="color:var(--mint);">where you are.</span></h2>
+        <p style="margin-top:12px;color:var(--slate);font-size:1.05rem;font-weight:500;">Native Android geofencing that works quietly in the background.</p>
+      </div>
+      <div class="cards-grid">
+        <div class="card reveal-3d" style="border:2px solid #1E293B;box-shadow:6px 6px 0px #1E293B;border-radius:18px;">
+          <div class="card-num" style="background:var(--mint);color:#fff;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          </div>
+          <h3>Search &amp; Drop a Pin</h3>
+          <p>Find any store, pharmacy, or neighborhood on the map and pin it in seconds.</p>
+        </div>
+        <div class="card reveal-3d" style="transition-delay:0.1s;border:2px solid #1E293B;box-shadow:6px 6px 0px #1E293B;border-radius:18px;">
+          <div class="card-num" style="background:var(--teal);color:#fff;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </div>
+          <h3>Attach Your Checklist</h3>
+          <p>Add the exact items you need for that location, saved offline on your device.</p>
+        </div>
+        <div class="card reveal-3d" style="transition-delay:0.2s;border:2px solid #1E293B;box-shadow:6px 6px 0px #1E293B;border-radius:18px;">
+          <div class="card-num" style="background:#1E293B;color:#fff;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </div>
+          <h3>Automatic Nudges</h3>
+          <p>Step inside the zone and get a native notification automatically, even when closed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="simulator" style="justify-content:flex-end;padding-top:56px;padding-bottom:0;">
+    <div class="container sim-grid reveal-3d" style="display:grid;grid-template-columns:1fr 1fr;width:100%;align-items:end;gap:48px;">
+      <!-- Left: Title + Half-Mobile -->
+      <div style="display:flex;flex-direction:column;gap:28px;min-width:0;">
+        <div>
+          <h2 style="font-size:clamp(2rem,3.8vw,2.9rem);font-weight:900;line-height:1.12;">Try the Zone Trigger</h2>
+          <p style="margin-top:10px;color:#CBD5E1;font-size:1.05rem;">
+            Drag the person into the green zone on the map to trigger the notification.
+          </p>
+        </div>
+
+        <div style="display:flex;justify-content:center;overflow:hidden;height:460px;">
+          <div style="width:100%;max-width:460px;height:520px;background:#111827;border-radius:44px 44px 0 0;padding:16px 16px 0;border:4px solid #334155;border-bottom:none;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+          <div style="width:100%;height:100%;border-radius:26px 26px 0 0;background:linear-gradient(135deg,#0F172A 0%,#1E293B 60%,#134E4A 100%);padding:18px 16px;display:flex;flex-direction:column;align-items:center;">
+            <div style="width:64px;height:6px;border-radius:999px;background:#334155;margin-bottom:18px;"></div>
+            <div style="font-size:2.4rem;font-weight:300;color:#F8FAFC;line-height:1;">5:12</div>
+            <div style="font-size:0.78rem;color:#94A3B8;margin-top:4px;margin-bottom:20px;">Thursday, Dec 17</div>
+
+            <div class="glass-notif" id="simNotif" style="width:100%;padding:14px 16px;border-radius:16px;">
+              <div class="glass-icon" style="width:36px;height:36px;border-radius:10px;">
+                <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+                  <path d="M32 6C20.954 6 12 14.954 12 26C12 40.5 32 58 32 58C32 58 52 40.5 52 26C52 14.954 43.046 6 32 6Z" fill="#FFFFFF"/>
+                </svg>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:0.88rem;">PinReminders • now</div>
+                <div style="color:#E2E8F0;font-size:0.8rem;">Near Grocery: Milk &amp; Coffee!</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+
+      <!-- Right: Full-Height Interactive Drag-the-Person Map -->
+      <div style="width:100%;min-width:0;padding-bottom:36px;">
+        <div id="simPad" style="position:relative;width:100%;height:540px;border-radius:24px;background:url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/15/15165/23446') center/cover no-repeat;border:2px solid rgba(255,255,255,0.28);overflow:hidden;touch-action:none;">
+          <div id="simRadar" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:180px;height:180px;border-radius:50%;border:2px dashed rgba(62,189,147,0.65);background:rgba(62,189,147,0.12);display:flex;align-items:center;justify-content:center;transition:all 0.25s ease;pointer-events:none;">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none"><path d="M32 6C20.954 6 12 14.954 12 26C12 40.5 32 58 32 58C32 58 52 40.5 52 26C52 14.954 43.046 6 32 6Z" fill="#3EBD93"/><circle cx="32" cy="26" r="7" fill="#FFFFFF"/></svg>
+          </div>
+          <!-- Draggable Person -->
+          <div id="simPerson" style="position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:#2196F3;border:3px solid #FFFFFF;box-shadow:0 6px 16px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;cursor:grab;user-select:none;font-size:20px;">
+            🚶
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="carousel-section">
+    <div class="container">
+      <div class="section-header reveal-3d">
+        <h2>Made for every errand</h2>
+        <p>Spin through real-world places where PinReminders keeps you one step ahead.</p>
+      </div>
+      <div class="cylinder-stage">
+        <div class="cylinder-ring" id="cylinderRing">
+          <div class="cyl-card">
+            <span class="cyl-tag">Grocery • 1 km</span>
+            <h4>Supermarket</h4>
+            <p>"Grab Fresh Milk, Coffee Beans &amp; Sourdough"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Health • 500 m</span>
+            <h4>Pharmacy</h4>
+            <p>"Pick up prescription &amp; Vitamin D"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Work • 800 m</span>
+            <h4>Downtown Office</h4>
+            <p>"Return signed badge &amp; laptop charger"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Fitness • 1 km</span>
+            <h4>Riverside Gym</h4>
+            <p>"Bring padlock &amp; protein shaker"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Home • 600 m</span>
+            <h4>Hardware Store</h4>
+            <p>"AA batteries &amp; 3M wall hooks"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Daily • 400 m</span>
+            <h4>Corner Coffee</h4>
+            <p>"Redeem loyalty reward before Friday"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Errand • 700 m</span>
+            <h4>Post Office</h4>
+            <p>"Drop off return parcel &amp; stamps"</p>
+          </div>
+          <div class="cyl-card">
+            <span class="cyl-tag">Family • 1 km</span>
+            <h4>City Library</h4>
+            <p>"Return borrowed books before 6 PM"</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background:#F8FCFA;">
+    <div class="container">
+      <div class="reveal-3d" style="max-width:720px;margin:0 auto 40px;text-align:center;">
+        <h2 style="font-size:clamp(2rem,4vw,2.8rem);font-weight:900;letter-spacing:-0.03em;line-height:1.15;">Built for reliability <span style="color:var(--mint);">&amp; privacy.</span></h2>
+        <p style="margin-top:10px;color:var(--muted);font-size:1.05rem;">Everything runs natively on your Android device with zero account sign-up.</p>
+      </div>
+      <div class="faq-grid reveal-3d">
+        <div class="faq-item" style="cursor:pointer;" onclick="this.querySelector('.faq-ans').style.display = this.querySelector('.faq-ans').style.display === 'none' ? 'block' : 'none'; this.querySelector('.faq-tog').textContent = this.querySelector('.faq-ans').style.display === 'none' ? '+' : '−';">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h4 style="margin:0;">Does it work in the background?</h4>
+            <span class="faq-tog" style="font-size:1.3rem;font-weight:800;color:var(--mint);">−</span>
+          </div>
+          <p class="faq-ans" style="margin-top:10px;">Yes. PinReminders uses a native Android foreground service and BroadcastReceiver to monitor geofences even when closed.</p>
+        </div>
+        <div class="faq-item" style="cursor:pointer;" onclick="this.querySelector('.faq-ans').style.display = this.querySelector('.faq-ans').style.display === 'none' ? 'block' : 'none'; this.querySelector('.faq-tog').textContent = this.querySelector('.faq-ans').style.display === 'none' ? '+' : '−';">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h4 style="margin:0;">Is my location data uploaded?</h4>
+            <span class="faq-tog" style="font-size:1.3rem;font-weight:800;color:var(--mint);">−</span>
+          </div>
+          <p class="faq-ans" style="margin-top:10px;">No. Your saved pins and checklists are stored locally on your device via PersistentStorage.</p>
+        </div>
+        <div class="faq-item" style="cursor:pointer;" onclick="this.querySelector('.faq-ans').style.display = this.querySelector('.faq-ans').style.display === 'none' ? 'block' : 'none'; this.querySelector('.faq-tog').textContent = this.querySelector('.faq-ans').style.display === 'none' ? '+' : '−';">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h4 style="margin:0;">How accurate is the zone?</h4>
+            <span class="faq-tog" style="font-size:1.3rem;font-weight:800;color:var(--mint);">+</span>
+          </div>
+          <p class="faq-ans" style="display:none;margin-top:10px;">Each pin creates a 1 km geofence radius using OpenStreetMap Nominatim search and native Android location services.</p>
+        </div>
+        <div class="faq-item" style="cursor:pointer;" onclick="this.querySelector('.faq-ans').style.display = this.querySelector('.faq-ans').style.display === 'none' ? 'block' : 'none'; this.querySelector('.faq-tog').textContent = this.querySelector('.faq-ans').style.display === 'none' ? '+' : '−';">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h4 style="margin:0;">Does it cost anything?</h4>
+            <span class="faq-tog" style="font-size:1.3rem;font-weight:800;color:var(--mint);">+</span>
+          </div>
+          <p class="faq-ans" style="display:none;margin-top:10px;">PinReminders is completely free and open-source on GitHub. Download the latest APK and start pinning.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-banner" id="ctaSection" style="position:relative;min-height:auto;display:flex;flex-direction:column;justify-content:flex-start;gap:48px;padding:64px 24px 28px;overflow:hidden;background:#FFFFFF;color:var(--slate);">
+    <canvas id="rippleCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;filter:blur(42px);opacity:0.65;"></canvas>
+
+    <!-- Editorial Top Bar: Copy on Left, CTA + Links on Right -->
+    <div class="container reveal-3d" style="position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:28px;text-align:left;padding-top:24px;">
+      <div>
+        <h2 style="color:var(--slate);font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.15;">Never walk past a reminder again.</h2>
+        <p style="color:var(--muted);font-size:0.98rem;margin:8px 0 0;">Pin it once. Remember it there.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:14px;">
+        <a class="btn-primary" style="padding:11px 22px;font-size:0.92rem;" href="https://github.com/kiranmayee-abbireddy/PinReminders/releases/latest/download/app-release.apk">
+          Download Android APK (v0.0.2)
+        </a>
+        <div style="display:flex;gap:20px;font-size:0.85rem;font-weight:700;color:var(--slate);">
+          <a href="#heroSection">Home</a>
+          <a href="https://github.com/kiranmayee-abbireddy/PinReminders" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/kiranmayee-abbireddy/PinReminders/releases" target="_blank" rel="noopener">Releases</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Big App Name Spotlight at Bottom -->
+    <div style="position:relative;z-index:1;text-align:center;width:100%;padding-top:8px;">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:clamp(3.6rem,13vw,10rem);font-weight:900;letter-spacing:-0.045em;line-height:0.92;color:var(--slate);user-select:none;">
+        PinReminders
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // 3. 3D Scroll Reveal Observer
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) entry.target.classList.add('in-view');
+      });
+    }, { threshold: 0.15 });
+    document.querySelectorAll('.reveal-3d').forEach(el => observer.observe(el));
+
+    // 4. Interactive Drag-the-Person Zone Trigger
+    const simPad = document.getElementById('simPad');
+    const simPerson = document.getElementById('simPerson');
+    const simRadar = document.getElementById('simRadar');
+    const simNotif = document.getElementById('simNotif');
+    let draggingPerson = false;
+
+    function updatePersonPos(clientX, clientY) {
+      const r = simPad.getBoundingClientRect();
+      const x = Math.max(20, Math.min(r.width - 20, clientX - r.left));
+      const y = Math.max(20, Math.min(r.height - 20, clientY - r.top));
+      simPerson.style.left = (x - 20) + 'px';
+      simPerson.style.top = (y - 20) + 'px';
+      const dist = Math.hypot(x - r.width / 2, y - r.height / 2);
+      if (dist <= 75) {
+        simNotif.classList.add('triggered');
+        simRadar.style.background = 'rgba(62,189,147,0.28)';
+        simRadar.style.borderColor = '#3EBD93';
+      } else {
+        simNotif.classList.remove('triggered');
+        simRadar.style.background = 'rgba(62,189,147,0.1)';
+        simRadar.style.borderColor = 'rgba(62,189,147,0.6)';
+      }
+    }
+
+    simPerson.addEventListener('pointerdown', (e) => {
+      draggingPerson = true;
+      simPerson.style.cursor = 'grabbing';
+      simPerson.setPointerCapture(e.pointerId);
+    });
+    simPerson.addEventListener('pointermove', (e) => {
+      if (draggingPerson) updatePersonPos(e.clientX, e.clientY);
+    });
+    simPerson.addEventListener('pointerup', () => {
+      draggingPerson = false;
+      simPerson.style.cursor = 'grab';
+    });
+
+    // 5. 3D Horizontal Cylinder Carousel (Inward, Wide, Continuous + Controls)
+    const ring = document.getElementById('cylinderRing');
+    const cylCards = Array.from(ring.querySelectorAll('.cyl-card'));
+    const totalCards = cylCards.length;
+    const angleStep = 360 / totalCards;
+    const radius = 385;
+    let currentAngle = 0;
+
+    const pinSvg = `<svg width="28" height="28" viewBox="0 0 64 64" fill="none" style="position:relative;z-index:2;"><path d="M32 6C20.954 6 12 14.954 12 26C12 40.5 32 58 32 58C32 58 52 40.5 52 26C52 14.954 43.046 6 32 6Z" fill="#3EBD93"/><circle cx="32" cy="26" r="7" fill="#FFFFFF"/></svg>`;
+
+    const mapStyles = [
+      'linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 100%)', // Street Grid
+      'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)', // Park / Green
+      'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)', // Night Mode
+      'linear-gradient(135deg, #DBEAFE 0%, #93C5FD 100%)', // Riverside
+      'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)', // Suburb
+      'linear-gradient(135deg, #EDE9FE 0%, #DDD6FE 100%)'  // District
+    ];
+
+    cylCards.forEach((card, i) => {
+      const mapDiv = document.createElement('div');
+      mapDiv.className = 'cyl-map';
+      mapDiv.style.background = mapStyles[i % mapStyles.length];
+      mapDiv.innerHTML = pinSvg;
+      card.insertBefore(mapDiv, card.firstChild);
+      card.style.transform = `rotateY(${i * angleStep}deg) translateZ(-${radius}px)`;
+    });
+
+    function spinCylinder() {
+      currentAngle -= 0.15;
+      ring.style.transform = `translateZ(340px) rotateY(${currentAngle}deg)`;
+      requestAnimationFrame(spinCylinder);
+    }
+    requestAnimationFrame(spinCylinder);
+    // 7. Real Interactive Leaflet Map in Hero (ArcGIS World Street Map - works on file:// and https://)
+    const isMobile = window.innerWidth <= 860 || L.Browser.mobile;
+    const heroMap = L.map('heroMap', {
+      zoomControl: false,
+      scrollWheelZoom: false,
+      dragging: !isMobile,
+      tap: !isMobile,
+      zoomSnap: 0.25
+    }).setView([12.9716, 77.5946], 14.5);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '© Esri',
+      maxZoom: 19
+    }).addTo(heroMap);
+    setTimeout(() => heroMap.invalidateSize(), 250);
+
+    const pinIcon = L.divIcon({
+      className: '',
+      html: `<svg width="34" height="34" viewBox="0 0 64 64" fill="none"><path d="M32 6C20.954 6 12 14.954 12 26C12 40.5 32 58 32 58C32 58 52 40.5 52 26C52 14.954 43.046 6 32 6Z" fill="#3EBD93"/><circle cx="32" cy="26" r="7" fill="#FFFFFF"/></svg>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 34],
+      popupAnchor: [0, -36]
+    });
+
+    const places = [
+      { coords: [12.986, 77.566], title: 'Grocery Store', items: '✓ Fresh Milk<br/>✓ Coffee Beans' },
+      { coords: [12.976, 77.624], title: 'Pharmacy', items: '✓ Prescription<br/>✓ Vitamin D' },
+      { coords: [12.961, 77.561], title: 'Riverside Gym', items: '✓ Padlock<br/>✓ Protein Shaker' },
+      { coords: [12.957, 77.606], title: 'Corner Coffee', items: '✓ Redeem Reward' },
+      { coords: [12.989, 77.599], title: 'Post Office', items: '✓ Return Parcel<br/>✓ Stamps' },
+      { coords: [12.971, 77.554], title: 'City Library', items: '✓ Return Books' },
+      { coords: [12.966, 77.630], title: 'Hardware Store', items: '✓ AA Batteries<br/>✓ Wall Hooks' }
+    ];
+
+    places.forEach((p) => {
+      const m = L.marker(p.coords, { icon: pinIcon, draggable: true }).addTo(heroMap)
+        .bindPopup(`<strong>${p.title}</strong><br/>${p.items}`);
+      m.on('mouseover', () => m.openPopup());
+    });
+
+    // 8. Repulsive Fluid Field: Background blobs part away from cursor, creating space
+    const ctaSec = document.getElementById('ctaSection');
+    const rCanvas = document.getElementById('rippleCanvas');
+    const rCtx = rCanvas.getContext('2d');
+    let rw, rh;
+    const fColors = ['#3EBD93', '#20B2AA', '#A7D7C5', '#6EE7B7'];
+    const cMouse = { x: -999, y: -999 };
+    const fBlobs = Array.from({ length: 28 }, (_, i) => ({
+      hx: (i % 7) / 6,
+      hy: Math.floor(i / 7) / 3,
+      ox: 0,
+      oy: 0,
+      vx: 0,
+      vy: 0,
+      r: 85 + (i % 4) * 24,
+      color: fColors[i % fColors.length]
+    }));
+
+    function resizeRipple() {
+      rw = rCanvas.width = ctaSec.offsetWidth;
+      rh = rCanvas.height = ctaSec.offsetHeight;
+    }
+    window.addEventListener('resize', resizeRipple);
+    resizeRipple();
+
+    ctaSec.addEventListener('mousemove', (e) => {
+      const rect = ctaSec.getBoundingClientRect();
+      cMouse.x = e.clientX - rect.left;
+      cMouse.y = e.clientY - rect.top;
+    });
+    ctaSec.addEventListener('mouseleave', () => { cMouse.x = -999; cMouse.y = -999; });
+
+    function drawRepulsiveFluids() {
+      rCtx.clearRect(0, 0, rw, rh);
+      fBlobs.forEach(b => {
+        const bx = b.hx * rw + b.ox;
+        const by = b.hy * rh + b.oy;
+        const dx = bx - cMouse.x;
+        const dy = by - cMouse.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 200 && dist > 0.1) {
+          const force = (1 - dist / 200) * 14;
+          b.vx += (dx / dist) * force;
+          b.vy += (dy / dist) * force;
+        }
+
+        // Spring back to home + damping
+        b.vx += -b.ox * 0.04;
+        b.vy += -b.oy * 0.04;
+        b.vx *= 0.84;
+        b.vy *= 0.84;
+        b.ox += b.vx;
+        b.oy += b.vy;
+
+        rCtx.fillStyle = b.color;
+        rCtx.beginPath();
+        rCtx.arc(b.hx * rw + b.ox, b.hy * rh + b.oy, b.r, 0, Math.PI * 2);
+        rCtx.fill();
+      });
+      requestAnimationFrame(drawRepulsiveFluids);
+    }
+    requestAnimationFrame(drawRepulsiveFluids);
+
+    // 8. Magnifying Glass Spotlight over Hero Map
+    const heroSec = document.getElementById('heroSection');
+    const blurOverlay = document.getElementById('mapBlurOverlay');
+    const mapLens = document.getElementById('mapLens');
+    heroSec.addEventListener('mousemove', (e) => {
+      const r = heroSec.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      blurOverlay.style.setProperty('--mx', x + 'px');
+      blurOverlay.style.setProperty('--my', y + 'px');
+      mapLens.style.left = x + 'px';
+      mapLens.style.top = y + 'px';
+    });
+    heroSec.addEventListener('mouseleave', () => {
+      blurOverlay.style.setProperty('--mx', '-300px');
+      blurOverlay.style.setProperty('--my', '-300px');
+      mapLens.style.left = '-300px';
+      mapLens.style.top = '-300px';
+    });
+  </script>
+</body>
+</html>
